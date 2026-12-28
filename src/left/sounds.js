@@ -1,0 +1,1 @@
+export function defineSounds(a) { a.define('a.ignite', k => { k.noise({ f: 2600, q: 3, d: 0.03, v: 0.3 }); k.noise({ f: 2600, q: 3, at: 0.09, d: 0.03, v: 0.3 }); k.noise({ type: 'lowpass', f: 300, at: 0.14, a: 0.05, d: 0.4, v: 0.4, to: 900 }); }); }

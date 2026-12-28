@@ -1,0 +1,38 @@
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { at, cyl, join } from './props.js';
+import { creamInfo } from './creams.js';
+// O frio de cada época. A temperatura do bolo segue a lei do resfriamento de Newton, com o relógio do jogo.
+const COLD = { cellar: { tau: 1500, goal: 15.5 }, icebox: { tau: 1200, goal: 10 }, fridge: { tau: 900, goal: 8 }, blastchiller: { tau: 240, goal: 3 } }, ROOM_T = 22, ROOM_TAU = 2400;
+export function createFridge(ctx, mats, P, st) {
+  const A = ctx.ANCHORS.center.fridge, S = ctx.stations.center, M = ctx.mats, root = new THREE.Group(), slot = new THREE.Group(), C = ctx.cake; root.name = 'fridge'; S.add(root); slot.position.set(0, -5.35, 0.9);
+  let id = null, inside = [], doors = [], open = 0, fog = null, dial = null, spec = null; const wpos = new THREE.Vector3();
+  const best = () => ctx.progress.best('fridge') || { id: 'cellar', temp: 14 };
+  function build() {
+    const b = best(); if (b.id === id) return; id = b.id; spec = { env: b.temp, ...COLD[id] }; root.traverse(o => o.geometry?.dispose()); root.clear(); root.add(slot); dial?.dispose(); doors = [];
+    const cel = id === 'cellar', ice = id === 'icebox', bl = id === 'blastchiller', { w, h, c } = A, inM = mats.get('fr.in' + id, () => cel ? M.make({ map: M.tex.stone('#8d8072').map, bumpMap: M.tex.stone('#8d8072').bump, bumpScale: 1.5, roughness: 0.95, side: THREE.BackSide }) : ice ? M.wood({ color: '#8a5a34', side: THREE.BackSide }) : M.make({ color: bl ? '#cfd6da' : '#f2f6f7', roughness: 0.4, metalness: bl ? 0.5 : 0, side: THREE.BackSide }));
+    const box = P.mesh(new THREE.BoxGeometry(w - 0.3, h - 0.3, 5.7), inM, root, c[0], c[1], 0.05); box.castShadow = false;
+    const outM = mats.get('fr.out' + id, () => cel ? M.make({ map: M.tex.stone('#93887a').map, bumpMap: M.tex.stone('#93887a').bump, bumpScale: 2, roughness: 0.95 }) : ice ? M.wood({ color: '#7a4c2a', clearcoat: 0.3 }) : bl ? M.brushed() : M.ceramic({ color: '#f3eee2' }));
+    P.mesh(join([[0, h / 2 - 0.12, w, 0.24], [0, -h / 2 + 0.12, w, 0.24], [-w / 2 + 0.12, 0, 0.24, h], [w / 2 - 0.12, 0, 0.24, h]].map(([x, y, a, e]) => at(new RoundedBoxGeometry(a, e, 0.22, 2, 0.05), c[0] + x, c[1] + y, 2.95))), outM, root);
+    const shelfM = cel ? P.wood() : P.steel(), wires = []; if (cel) wires.push(at(new THREE.BoxGeometry(w - 0.5, 0.12, 4.6), 0, -5.42, 0.4)); else { for (let i = 0; i < 17; i++) wires.push(at(cyl(0.018, 0.018, 4.6, 6), -3 + i * 0.375, -5.39, 0.5, Math.PI / 2)); for (const z of [-1.7, 2.75]) wires.push(at(cyl(0.03, 0.03, w - 0.4, 8), 0, -5.41, z, 0, 0, Math.PI / 2)); } P.mesh(join(wires), shelfM, root);
+    const lamp = P.mesh(new THREE.BoxGeometry(cel ? 0.5 : 4.4, 0.05, 0.5), mats.get('fr.lamp' + id, () => M.glow({ color: new THREE.Color(cel ? '#ffb05a' : bl ? '#bfe4ff' : '#fff6e2').multiplyScalar(cel ? 1.2 : 2.2) })), root, 0, c[1] + h / 2 - 0.19, 1.6); lamp.castShadow = false;
+    if (ice) { const m = P.mesh(new RoundedBoxGeometry(4.6, 0.6, 1.6, 3, 0.08), mats.get('fr.ice', () => M.make({ color: '#d8eef6', roughness: 0.12, transparent: true, opacity: 0.72, bumpMap: M.tex.soft().bump, bumpScale: 1 }, { sss: 0.5, sssColor: '#c8ecff' })), root, 0, -1.35, 0.9); m.castShadow = false; }
+    if (!cel) for (const s of [-1, 1]) { const d = new THREE.Group(); d.position.set(s * (w / 2 - 0.14), c[1], 3.08); const W = w / 2 - 0.17; if (ice) { P.mesh(new RoundedBoxGeometry(W, h - 0.34, 0.14, 2, 0.04), outM, d, -s * W / 2); P.mesh(new RoundedBoxGeometry(W - 0.8, h - 1.4, 0.06, 2, 0.02), outM, d, -s * W / 2, 0, 0.09); } else { P.mesh(join([[0, h / 2 - 0.34, W, 0.34], [0, -h / 2 + 0.34, W, 0.34], [-W / 2 + 0.14, 0, 0.28, h - 0.5], [W / 2 - 0.14, 0, 0.28, h - 0.5]].map(([x, y, a, e]) => at(new RoundedBoxGeometry(a, e, 0.14, 2, 0.04), x, y))), outM, d, -s * W / 2); const g = P.mesh(new THREE.PlaneGeometry(W - 0.5, h - 1), mats.get('fr.door', () => M.make({ color: '#12211f', roughness: 0.07, metalness: 0.1, transparent: true, opacity: 0.86, envMapIntensity: 1.5 })), d, -s * W / 2, 0, 0.02); g.castShadow = false; } P.mesh(join([at(cyl(0.05, 0.05, 1.5, 12), 0, 0), at(cyl(0.035, 0.035, 0.18, 8), 0, 0.6, -0.08, Math.PI / 2), at(cyl(0.035, 0.035, 0.18, 8), 0, -0.6, -0.08, Math.PI / 2)]), ice ? P.brass() : P.steel(), d, -s * (W - 0.2), 0, 0.2); d.userData.s = s; root.add(d); doors.push(d); }
+    dial = ctx.sign({ w: 320, h: 128, width: 1.25, emissive: bl ? 0.9 : 0, draw(g, W, H) { g.fillStyle = bl ? '#0c1a22' : '#f8f1df'; g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, 22); g.fill(); g.strokeStyle = bl ? '#2d5668' : '#b08a4c'; g.lineWidth = 6; g.stroke(); g.fillStyle = bl ? '#8fe3ff' : '#4a3020'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `bold 58px Georgia, serif`; const T = st.where === 'fridge' ? api.temp() : spec.env, L = st.task && ctx.tasks.get(st.task) ? ctx.tasks.left(st.task) : 0; g.fillText(`${Math.round(T)} °C`, W / 2, L > 0 ? 44 : 66); if (L > 0) { g.font = 'bold 36px Georgia, serif'; g.fillText(L > 90 ? `${Math.ceil(L / 60)} min` : `${Math.ceil(L)} s`, W / 2, 94); } } }); dial.mesh.position.set(0, c[1] + h / 2 - 0.42, 3.3); root.add(dial.mesh); dial.mesh.raycast = () => {}; inside = root.children.filter(o => o !== slot && o !== dial.mesh && !doors.includes(o) && o.material !== outM);
+  }
+  const tool = ctx.input.proxy(new THREE.BoxGeometry(A.w, A.h, 0.4), S); tool.position.set(A.c[0], A.c[1], 2.9); ctx.things.set('center.fridge', tool); let acc = 0;
+  const api = {
+    root, slot, tool, build, get spec() { return spec || { env: 14, ...COLD.cellar }; },
+    temp() { const c = C.data, inn = st.where === 'fridge', e = inn ? api.spec.env : ROOM_T, tau = inn ? api.spec.tau : ROOM_TAU, t0 = c.tAt ?? ctx.clock.now(); return e + ((c.temp ?? 22) - e) * Math.exp(-Math.max(0, ctx.clock.now() - t0) / 1000 / tau); },
+    mark() { const c = C.data; c.temp = +api.temp().toFixed(2); c.tAt = ctx.clock.now(); },
+    // selou? a gordura do creme firmou abaixo da temperatura de "set"
+    seal() { const T = api.temp(); let any = false; for (const t of C.data.tiers) if (t.coat && !t.coat.sealed && T <= creamInfo(t.coat.type).set) { t.coat.sealed = true; any = true; } return any; },
+    put() { if (st.where === 'fridge' || !C.data.tiers.length) return false; api.mark(); st.where = 'fridge'; const T = C.data.temp, e = api.spec.env, goal = Math.max(e + 1, api.spec.goal), dur = T > goal ? api.spec.tau * Math.log((T - e) / (goal - e)) : 5; st.task = ctx.tasks.add({ type: 'chill', station: 'center', dur: Math.round(dur), data: { cake: C.data.id } }).id; ctx.save.touch(); ctx.audio.play('door'); dial.redraw(); return true; },
+    out() { if (st.where !== 'fridge') return false; api.mark(); const early = st.task && ctx.tasks.get(st.task), sealed = api.seal(); st.where = 'table'; if (early) { ctx.tasks.remove(st.task); if (sealed) ctx.tech('chill', 0.7); } st.task = null; ctx.save.touch(); C.touch('chill'); dial.redraw(); return true; },
+    update(dt) {
+      const see = ctx.nav.station === 'center' && ctx.nav.view === 'fridge', near = ctx.nav.station === 'center' && (see || ctx.nav.moving); root.visible = true; open += ((see ? 1 : 0) - open) * Math.min(1, dt * 3.2); const vis = id === 'cellar' || see || open > 0.02 || ctx.nav.moving; for (const o of inside) o.visible = vis; slot.visible = vis; doors.forEach(d => { d.rotation.y = d.userData.s * open * 1.75; }); if ((acc += dt) > 0.5) { acc = 0; if (near) dial?.redraw(); }
+      if (see && open > 0.3 && id !== 'cellar') { fog ||= ctx.fx.emitter('cold', () => wpos.set((Math.random() - 0.5) * 5, -1.6 - Math.random() * 3.5, 2.6), 9, { spread: 0.6 }); } else if (fog) { fog.stop(); fog = null; }
+    }
+  };
+  build(); return api;
+}
