@@ -38,7 +38,9 @@ const petal = (A, p, q, { notch = 0, n = 13, wave = 0 } = {}) => { const pk = p 
   const f = ([u, v]) => [u, v - notch * Math.exp(-((u / (A * 0.42)) ** 2)) * v ** 6]; return [...side.slice(0, -1), ...side.slice(1).reverse().map(([u, v]) => [-u, v]), [-0.02, 0]].map(f); };
 const radial = (f, n) => Array.from({ length: n }, (_, i) => { const a = i / n * PI * 2 + PI / 2, r = f(a - PI / 2) / 2; return [Math.cos(a) * r, Math.sin(a) * r]; });
 const flower = (n, inner, pw, per = 9) => radial(a => inner + (1 - inner) * Math.abs(Math.cos(a * n / 2)) ** pw, n * per);
-const poly = (...p) => p, rect = (w, h, s = 0.08) => densify([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], s);
+// passa uma curva suave pelos pontos
+const smooth = (p, k = 3) => p.flatMap((b, i) => { const n = p.length, a = p[(i - 1 + n) % n], c = p[(i + 1) % n], d = p[(i + 2) % n]; return Array.from({ length: k }, (_, j) => { const t = j / k; return [0, 1].map(q => 0.5 * (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * t * t + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * t * t * t)); }); });
+const rect = (w, h, s = 0.08) => densify([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], s);
 const heart = Array.from({ length: 40 }, (_, i) => { const t = i / 40 * PI * 2; return [-0.5 * Math.sin(t) ** 3, (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 33 + 0.06]; });
 const star = n => Array.from({ length: n * 2 }, (_, i) => { const a = PI / 2 + i * PI / n, r = i % 2 ? 0.22 : 0.5; return [Math.cos(a) * r, Math.sin(a) * r]; });
 const circ = (x, y, r, n = 10) => Array.from({ length: n }, (_, i) => [x + Math.cos(i / n * PI * 2) * r, y + Math.sin(i / n * PI * 2) * r]);
@@ -56,26 +58,27 @@ export const CUT = {
   heartp:  { k: 'petal', p: petal(0.5, 0.7, 0.34, { notch: 0.16, n: 14 }), d: 0.46, ad: 'peony' },
   drop:    { k: 'petal', p: petal(0.33, 1.0, 0.4), d: 0.42, era: 0 },
   daisyp:  { k: 'petal', p: petal(0.16, 0.5, 0.26), d: 0.42, ad: 'daisy' },
-  lily:    { k: 'petal', p: petal(0.2, 0.7, 0.95), d: 0.72, ad: 'lily' },
-  tulip:   { k: 'petal', p: petal(0.36, 0.48, 0.66), d: 0.56, ad: 'tulip' },
+  lily:    { k: 'petal', p: petal(0.265, 0.72, 0.8, { n: 16 }), d: 0.72, ad: 'lily' },
+  tulip:   { k: 'petal', p: petal(0.5, 0.5, 0.56), d: 0.56, ad: 'tulip' },
   sepal:   { k: 'petal', p: petal(0.27, 0.62, 0.62), d: 0.5, ad: 'orchid' },
   orchidp: { k: 'petal', p: petal(0.58, 0.72, 0.42), d: 0.5, ad: 'orchid' },
-  lip:     { k: 'petal', p: [...lip, ...lip.slice().reverse().map(([x, y]) => [-x, y])], d: 0.4, ad: 'orchid' },
+  lip:     { k: 'petal', p: smooth([...lip, ...lip.slice().reverse().map(([x, y]) => [-x, y])], 2), d: 0.4, ad: 'orchid' },
   leaf:    { k: 'petal', p: petal(0.27, 0.72, 0.86, { n: 15 }), d: 0.5, era: 0, leaf: 1 },
   roseleaf:{ k: 'petal', p: petal(0.34, 0.6, 0.8, { n: 22, wave: 0.045 }), d: 0.46, ad: 'rose', leaf: 1 },
-  wing:    { k: 'petal', p: wing, d: 0.62, ad: 'butterfly' },
-  blossom: { k: 'radial', p: flower(5, 0.36, 0.62), d: 0.3, ad: 'blossom' },
-  four:    { k: 'radial', p: flower(4, 0.3, 0.55), d: 0.27, ad: 'hydrangea' },
-  daisy:   { k: 'radial', p: flower(12, 0.26, 0.42, 8), d: 0.62, ad: 'daisy' },
-  sun:     { k: 'radial', p: flower(16, 0.42, 1.15, 6), d: 0.8, ad: 'sunflower' },
-  calyx:   { k: 'radial', p: flower(5, 0.2, 1.9, 8), d: 0.42, ad: 'rose', leaf: 1 },
+  wing:    { k: 'petal', p: smooth(wing), d: 0.62, ad: 'butterfly' },
+  blossom: { k: 'radial', n: 5, p: flower(5, 0.36, 0.62), d: 0.3, ad: 'blossom' },
+  four:    { k: 'radial', n: 4, p: flower(4, 0.3, 0.55), d: 0.27, ad: 'hydrangea' },
+  daisy:   { k: 'radial', n: 12, p: flower(12, 0.26, 0.42, 8), d: 0.62, ad: 'daisy' },
+  sun:     { k: 'radial', n: 16, p: flower(16, 0.42, 0.85, 7), d: 0.8, ad: 'sunflower' },
+  calyx:   { k: 'radial', n: 5, p: flower(5, 0.2, 1.9, 8), d: 0.42, ad: 'rose', leaf: 1 },
   circle:  { k: 'shape', p: circ(0, 0, 0.5, 36), d: 0.5, era: 0 },
   square:  { k: 'shape', p: rect(0.8, 0.8, 0.12), d: 0.6, era: 0 },
   strip:   { k: 'shape', p: rect(1, 0.15, 0.05), d: 1.3, era: 0 },
+  band:    { k: 'shape', p: rect(1, 0.27, 0.06), d: 0.95, ad: 'bow' },
   heart:   { k: 'shape', p: ccw(heart), d: 0.5, era: 1 },
   star:    { k: 'shape', p: star(5), d: 0.5, era: 1 },
   moon:    { k: 'shape', p: ccw(moon), d: 0.5, era: 4 },
-  cloud:   { k: 'shape', p: ccw(cloud), d: 0.6, era: 5 },
+  cloud:   { k: 'shape', p: ccw(smooth(cloud)), d: 0.6, era: 5 },
   plaque:  { k: 'shape', p: ccw(plaque), d: 1.1, ad: 'plaque' },
   lace:    { k: 'shape', p: ccw(lace.o), h: lace.h, d: 1.4, ad: 'lace' }
 };

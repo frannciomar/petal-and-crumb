@@ -1,10 +1,13 @@
 // Transforma uma PEÇA (JSON) em malha. Lâmina: y = normal, u = x, v = -z. Sólido: espinha com raios.
 // Campos da lâmina: c+s (cortador e tamanho) ou o:[contorno, furos...]; th espessura; cu concha; cr borda virada; fr babado; te borda fina; w abraço; fo vinco; b:[âng, giro] curvatura; tw torção
+// ro:[ordem,total,raio] pétala na flor (flower.js), op abertura extra em graus; bo laço; wv:[altura,ondas] fita ondulada; et:[cor,força] borda tingida; gl brilho
 // Campos do sólido: p:[[x,y,z]..], r:[..], f achatado, pl:[[nx,ny,nz,d]] cortes
 // Comuns: y pasta, cl cor, mb:[cor, 0..1] mármore, tx textura, d:[[x,y,z,raio,fundo]..] marcas, pt:[[x,y,z,raio,cor,força]..] pó, dt:[[x,y,z,raio,cor]..] pintas, m lugar
 import * as THREE from 'three';
-import { outline, nearest, box, centroid, densify, clamp, lerp, sm, decM } from './shapes.js';
-import { cellOf } from './atlas.js';
+import { cut, outline, nearest, box, centroid, densify, clamp, lerp, sm, decM } from './shapes.js';
+import { cellOf } from './atlas.js'; import { petalBend, bowBend } from './flower.js';
+// no Baixo, pétala e fita viram folha simples: menos triângulos com a mesma silhueta
+let LOW = false; export const setLow = v => { LOW = v; };
 const LOOK = { fondant: [0.56, 0.42], gumpaste: [0.5, 0.85], marzipan: [0.6, 0.35], pastillage: [0.82, 0.18], modelchoc: [0.32, 0.12] };
 const tmpC = new THREE.Color(), cc = new Map();
 export const col = h => { let c = cc.get(h); if (!c) { c = tmpC.set(h).toArray(); if (cc.size > 400) cc.clear(); cc.set(h, c); } return c; };
@@ -17,6 +20,9 @@ function mesh2(key, o, h, detail) {
   o = dedupe(o); h = h.map(dedupe);
   const k = key + '|' + detail; let r = M2.get(k); if (r) return r;
   const b = box(o), size = Math.max(b.w, b.h), c = centroid(o), P = [], T = [], E = [], A = [], rim = [];
+  if (key.startsWith('strip@') || key.startsWith('band@')) { const nu = [14, 26, 44][detail], nv = b.w / b.h > 5 ? [2, 3, 5][detail] : [4, 6, 9][detail], id = (i, j) => j * (nu + 1) + i, per = 2 * (b.w + b.h);
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const x = b.x0 + b.w * i / nu, y = b.y0 + b.h * j / nv; P.push([x, y]); E.push(1 - clamp(Math.min(x - b.x0, b.x1 - x, y - b.y0, b.y1 - y) / (b.h * 0.42))); A.push((x - b.x0 + (y - b.y0)) / per); if (i < nu && j < nv) T.push([id(i, j), id(i + 1, j), id(i + 1, j + 1)], [id(i, j), id(i + 1, j + 1), id(i, j + 1)]); }
+    for (let i = 0; i < nu; i++) rim.push([id(i, 0), id(i + 1, 0)], [id(i + 1, nv), id(i, nv)]); for (let j = 0; j < nv; j++) rim.push([id(nu, j), id(nu, j + 1)], [id(0, j + 1), id(0, j)]); r = { P, T, E, A, rim, b, size, c, len: per }; M2.set(k, r); return r; }
   let star = !h.length && size / Math.max(1e-3, Math.min(b.w, b.h)) < 2.3; if (star) for (let i = 0; i < o.length; i++) { const p = o[i], q = o[(i + 1) % o.length]; if ((p[0] - c[0]) * (q[1] - c[1]) - (p[1] - c[1]) * (q[0] - c[0]) <= 1e-7) { star = false; break; } }
   if (star) {
     const out = densify(o, size * (detail ? 0.1 : 0.17)), n = out.length, R = detail > 1 ? [0.16, 0.34, 0.52, 0.68, 0.82, 0.93, 1] : detail ? [0.3, 0.58, 0.82, 1] : [0.5, 1];
@@ -39,10 +45,13 @@ export const sheetBox = part => { const { o } = outline(part); return box(o); };
 // meia extensão usada nas curvaturas (ângulo na borda = parâmetro)
 function bender(part, b, size, kind) {
   const pet = kind === 'petal', vc = pet ? b.y0 + b.h * 0.52 : (b.y0 + b.y1) / 2, uc = pet ? 0 : (b.x0 + b.x1) / 2, half = size / 2, cu = part.cu || 0, w = part.w || 0, B = part.b, hw = Math.max(0.02, b.w / 2);
+  const pn = kind === 'radial' && part.m ? cut(part.c).n : 0, lift = pn ? size * 0.13 * clamp(0.35 + cu) : 0;
   const ax = B ? [Math.cos(B[0]), Math.sin(B[0])] : null, L = B ? Math.abs(ax[0]) * b.w / 2 + Math.abs(ax[1]) * b.h / 2 : 1, kb = B ? B[1] / L : 0, close = B ? sm(2.3, 3.1, Math.abs(B[1])) : 0;
   return (u, v, e, arc, len, out) => {
     let x = u, y = v, h = 0; const v1 = clamp((v - b.y0) / (b.h || 1));
     if (cu) { const k = cu / half, dx = x - uc, dy = y - vc, d = Math.hypot(dx, dy), a = k * d, s = a > 1e-4 ? Math.sin(a) / a : 1; x = uc + dx * s; y = vc + dy * s; h += (1 - Math.cos(a)) / k; }
+    if (lift) { const X = u - uc, Y = v - vc, a = Math.atan2(X, Y), k = Math.min(1, Math.hypot(X, Y) / half), c = Math.cos(a * pn / 2); h += lift * k * k * ((1 - c * c) * 0.9 - 0.25 * k * k + 0.42 * Math.sin(Math.round(a * pn / 6.2832) * 2.4 + 1) * k); }     // cada pétala com a sua canaleta e altura
+    if (part.wv) { const q = clamp((u - b.x0) / (b.w || 1)), k = part.wv; h += k[0] * (1 - Math.cos(q * 6.2832 * k[1])) / 2; y += k[0] * 0.35 * Math.sin(q * 6.2832 * k[1] * 0.5); x = uc + (x - uc) * 0.86; if (k[2]) x += (q > 0.5 ? -1 : 1) * b.h * 0.55 * (1 - Math.abs(v - vc) / (b.h / 2)) * sm(0.86, 1, Math.abs(q - 0.5) * 2); }
     if (part.d) for (const [a, , c, R, D] of part.d) { const d2 = ((u - a) ** 2 + (v - c) ** 2) / R / R; if (d2 < 6) h -= D * Math.exp(-d2); }
     if (part.fo) h += part.fo * Math.min(Math.abs(u - uc), hw) * (kind === 'free' ? 1 : 1);
     if (part.fr) { const base = pet ? sm(0.12, 0.5, v1) : 1, n = Math.max(3, Math.round(len / (0.13 + size * 0.16))), t = arc * n * Math.PI * 2, A = part.fr * size * 0.075 * e * e * e * base; h += A * (Math.sin(t) + 0.55 * Math.sin(t * 1.62 + 1.3 + size * 9)); }
@@ -57,9 +66,9 @@ function bender(part, b, size, kind) {
 const NV = n => new Float32Array(n * 3);
 function vnormals(P, T, n) { const N = NV(n); for (let i = 0; i < T.length; i += 3) { const a = T[i] * 3, b = T[i + 1] * 3, c = T[i + 2] * 3, x1 = P[b] - P[a], y1 = P[b + 1] - P[a + 1], z1 = P[b + 2] - P[a + 2], x2 = P[c] - P[a], y2 = P[c + 1] - P[a + 1], z2 = P[c + 2] - P[a + 2], x = y1 * z2 - z1 * y2, y = z1 * x2 - x1 * z2, z = x1 * y2 - y1 * x2; for (const k of [a, b, c]) { N[k] += x; N[k + 1] += y; N[k + 2] += z; } } for (let i = 0; i < n * 3; i += 3) { const l = Math.hypot(N[i], N[i + 1], N[i + 2]) || 1; N[i] /= l; N[i + 1] /= l; N[i + 2] /= l; } return N; }
 function sheet(part, detail) {
-  const { o, h, kind } = outline(part), m = mesh2(part.c ? part.c + '@' + part.s.toFixed(3) : part.o.join('.'), o, h, detail), n = m.P.length, bend = bender(part, m.b, m.size, kind), mid = NV(n), out = [0, 0, 0], T = m.T.flat();
+  const { o, h, kind } = outline(part), m = mesh2(part.c ? part.c + '@' + part.s.toFixed(3) : part.o.join('.'), o, h, detail), n = m.P.length, bend = part.ro ? petalBend(part, m.b, m.size) : part.bo ? bowBend(part, m.b) : bender(part, m.b, m.size, kind), mid = NV(n), out = [0, 0, 0], T = m.T.flat();
   for (let i = 0; i < n; i++) { bend(m.P[i][0], m.P[i][1], m.E[i], m.A[i], m.len, out); mid.set(out, i * 3); }
-  const N = vnormals(mid, T, n), th = part.th, thin = clamp((part.te || 0) + (part.fr || 0) * 0.6, 0, 0.85), single = th < 0.02 && detail < 2, R = m.rim.length, tot = single ? n : n * 2 + R;
+  const N = vnormals(mid, T, n), th = part.th, thin = clamp((part.te || 0) + (part.fr || 0) * 0.6, 0, 0.85), single = detail < 2 && (th < 0.02 || LOW && (part.ro || part.bo || part.wv)), R = m.rim.length, tot = single ? n : n * 2 + R;
   const pos = NV(tot), nor = NV(tot), rest = NV(tot), uv = new Float32Array(tot * 2), edge = new Float32Array(tot), idx = [], O = NV(n);
   const pet = kind === 'petal', uvOf = p => pet ? [clamp((p[0] - m.b.x0) / (m.b.w || 1)), clamp((p[1] - m.b.y0) / (m.b.h || 1))] : [0.5 + (p[0] - (m.b.x0 + m.b.x1) / 2) / m.size, 0.5 + (p[1] - (m.b.y0 + m.b.y1) / 2) / m.size];
   for (let i = 0; i < n * 3; i += 3) if (!(N[i] * N[i] + N[i + 1] * N[i + 1] + N[i + 2] * N[i + 2] > 0.5)) { N[i] = N[i + 2] = 0; N[i + 1] = 1; }
@@ -100,13 +109,14 @@ const wav = (x, y, z) => Math.sin(x * 17 + Math.sin(y * 13 + z * 5) * 2.1 + Math
 const drape = p => { const o = clamp(1 - (p.w || 0) / 1.15), M = Math.max; return { ...p, cu: M(p.cu || 0, 0.38 + 0.25 * o), cr: M(p.cr || 0, 0.35 + 0.6 * o), fr: M(p.fr || 0, 0.06 + 0.12 * o), te: M(p.te || 0, 0.7), th: Math.min(p.th, 0.03), tx: p.tx || 'petal' }; };
 // peça pronta em coordenadas próprias, já com cor e material por vértice
 export function build(part, detail = 2, bud = false) {
-  if (part.pe && part.k === 's' && part.c) part = drape(part);
-  const g = part.k === 't' ? tube(part, detail, bud) : sheet(part, detail), n = g.pos.length / 3, C = NV(n), A = NV(n), U = new Float32Array(n * 2), base = col(part.cl), mb = part.mb && col(part.mb[0]), look = LOOK[part.y] || LOOK.fondant, cell = cellOf(part.tx || (part.dr > 0.5 && part.kn < 0.3 ? 'crack' : 'smooth')), thinGlow = part.k === 's' ? 1 + clamp((0.04 - part.th) * 18, 0, 0.7) : 0.8;
+  if (part.pe && !part.ro && part.k === 's' && part.c) part = drape(part);
+  const g = part.k === 't' ? tube(part, detail, bud) : sheet(part, detail), n = g.pos.length / 3, C = NV(n), A = NV(n), U = new Float32Array(n * 2), base = col(part.cl), mb = part.mb && col(part.mb[0]), look = part.gl ? [1 - part.gl, 0.3] : LOOK[part.y] || LOOK.fondant, et = part.et && [col(part.et[0]), part.et[1]], cell = cellOf(part.tx || (part.dr > 0.5 && part.kn < 0.3 ? 'crack' : 'smooth')), thinGlow = part.k === 's' ? 1 + clamp((0.04 - part.th) * 18, 0, 0.7) : 0.8;
   const pts = part.pt?.map(p => ({ p, c: col(p[4]), au: p[4] === GOLD }));
   for (let i = 0; i < n; i++) {
     const a = i * 3, x = g.rest[a], y = g.rest[a + 1], z = g.rest[a + 2]; let r = base[0], gg = base[1], b = base[2], metal = 0;
     if (mb) { const k = sm(-0.15, 0.35, wav(x * 1.6, y * 1.6, z * 1.6)) * part.mb[1]; r = lerp(r, mb[0], k); gg = lerp(gg, mb[1], k); b = lerp(b, mb[2], k); }
     let s = 1; if (g.kind === 'petal') { /* pétala: base mais saturada, corpo limpo e borda fina que clareia com a luz */ const t = clamp((z - g.v0) / g.vh), d = (1 - sm(0, 0.55, t)) * 0.5, w = (g.edge[i] ** 3) * 0.22 * sm(0.3, 0.8, t) + 0.05 * t; r *= 1 - d * (1 - r * 0.85); gg *= 1 - d * (1 - gg * 0.85); b *= 1 - d * (1 - b * 0.85); r = lerp(r, 1, w); gg = lerp(gg, 1, w); b = lerp(b, 1, w); } else s = 1 + g.edge[i] ** 4 * 0.05;
+    if (et) { const k = sm(0.62, 0.97, g.edge[i]) * et[1]; r = lerp(r, et[0][0], k); gg = lerp(gg, et[0][1], k); b = lerp(b, et[0][2], k); }
     if (pts) for (const { p, c, au } of pts) { const d2 = ((x - p[0]) ** 2 + (y - p[1]) ** 2 + (z - p[2]) ** 2) / p[3] / p[3]; if (d2 < 5) { const k = p[5] * Math.exp(-d2 * d2 * 0.7); r = lerp(r, c[0], k); gg = lerp(gg, c[1], k); b = lerp(b, c[2], k); if (au) metal = Math.max(metal, k); } }
     C[a] = r * s; C[a + 1] = gg * s; C[a + 2] = b * s; A[a] = metal; A[a + 1] = lerp(look[0], 0.3, metal); A[a + 2] = look[1] * thinGlow * (1 - metal);
     U[i * 2] = (cell[0] + 0.05 + 0.9 * clamp(g.uv[i * 2])) / 4; U[i * 2 + 1] = 1 - (cell[1] + 0.95 - 0.9 * clamp(g.uv[i * 2 + 1])) / 4;
@@ -133,7 +143,7 @@ function nest(P, C, n) {
   const sx = (GN - 1) / (x1 - x0 || 1), sz = (GN - 1) / (z1 - z0 || 1), H = Math.max(0.06, Math.min(x1 - x0, z1 - z0, (y1 - y0) * 1.6) * 0.34); if (y1 - y0 < 0.04) return; top.fill(y0);
   for (let i = 0; i < n * 3; i += 3) { const k = Math.round((P[i + 2] - z0) * sz) * GN + Math.round((P[i] - x0) * sx); if (P[i + 1] > top[k]) top[k] = P[i + 1]; }
   for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) { let s = 0, w = 0; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const x = i + a, y = j + b; if (x < 0 || y < 0 || x >= GN || y >= GN) continue; const q = 3 - Math.max(Math.abs(a), Math.abs(b)); s += top[y * GN + x] * q; w += q; } soft[j * GN + i] = s / w; }
-  for (let i = 0; i < n * 3; i += 3) { const d = Math.max(0, soft[Math.round((P[i + 2] - z0) * sz) * GN + Math.round((P[i] - x0) * sx)] - P[i + 1]) / H, ao = 0.36 + 0.64 / (1 + 1.3 * d * d); for (let c = 0; c < 3; c++) { const v = C[i + c]; C[i + c] = v * Math.pow(ao, 1.25 - 0.95 * Math.min(1, v)); } }
+  for (let i = 0; i < n * 3; i += 3) { const d = Math.max(0, soft[Math.round((P[i + 2] - z0) * sz) * GN + Math.round((P[i] - x0) * sx)] - P[i + 1]) / H, ao = 0.5 + 0.5 / (1 + 1.3 * d * d); for (let c = 0; c < 3; c++) { const v = C[i + c]; C[i + c] = v * Math.pow(ao, 1.25 - 0.95 * Math.min(1, v)); } }
 }
 // junta as peças numa só malha. ranges: início de cada peça na lista de vértices
 export function merge(parts, detail = 2, keep = true) {

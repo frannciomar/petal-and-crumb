@@ -7,7 +7,6 @@ export const IMAGES = {
   'og.jpg':          { ratio: '1200:630', ready: true, use: 'cartão de compartilhamento' },
   'book-cover.jpg':  { ratio: '3:4',  ready: true, use: 'couro da capa do livro de receitas, sem texto' },
   'book-paper.jpg':  { ratio: '3:4',  ready: true, use: 'papel antigo das páginas, sem texto' },
-  'window.jpg':      { ratio: '1:1',  ready: true, use: 'jardim desfocado visto pela janela' },
   'era-0.jpg':       { ratio: '4:3',  ready: true, use: 'gravura do capítulo Antiguidade' },
   'era-1.jpg':       { ratio: '4:3',  ready: true, use: 'gravura do capítulo Idade Média' },
   'era-2.jpg':       { ratio: '4:3',  ready: true, use: 'gravura do capítulo Renascimento' },

@@ -29,7 +29,7 @@ export function knead(p, amt = 0.15) {
 }
 const mixLin = (a, b, k) => { const A = hex(a), B = hex(b); return toHex(A.map((x, i) => lerp(x, B[i], k))); };
 // amassa de volta em bola
-export function crumple(p) { const v = volume(p); for (const k of ['o', 'c', 's', 'th', 'cu', 'cr', 'fr', 'te', 'w', 'fo', 'b', 'tw', 'tx', 'd', 'pt', 'dt', 'pl', 'f', 'm', 'pe']) delete p[k]; p.k = 't'; p.p = [[0, 0, 0]]; p.r = [rd(Math.max(0.05, radiusFor(v)), 1e4)]; p.kn = Math.min(p.kn ?? 0.6, 0.7); p.q = 0.7; return p; }
+export function crumple(p) { const v = volume(p); for (const k of ['o', 'c', 's', 'th', 'cu', 'cr', 'fr', 'te', 'w', 'fo', 'b', 'tw', 'tx', 'd', 'pt', 'dt', 'pl', 'f', 'm', 'pe', 'ro', 'a0', 'op', 'bo', 'bk', 'wv', 'et', 'gl', 'la', 'st']) delete p[k]; p.k = 't'; p.p = [[0, 0, 0]]; p.r = [rd(Math.max(0.05, radiusFor(v)), 1e4)]; p.kn = Math.min(p.kn ?? 0.6, 0.7); p.q = 0.7; return p; }
 // ---- cordão: rolar sob a placa. ax = direção do eixo (local, no plano), at = posição da placa ao longo do eixo, w = meia largura ----
 const N = 8;
 export function toCord(p, ax) { if (p.p.length > 1) return; const v = volume(p), r = p.r[0] * 0.96, L = Math.max(0.01, (v - 4 / 3 * Math.PI * r ** 3) / (Math.PI * r * r)); p.p = Array.from({ length: N }, (_, i) => { const t = (i / (N - 1) - 0.5) * L; return [ax[0] * t, 0, ax[1] * t]; }); p.r = Array(N).fill(r); delete p.f; }
@@ -58,7 +58,7 @@ export const bake = p => { if (p.c) { const { o, h } = outline(p); p.o = [o, ...
 // passada do rolo. st guarda o contorno do início do traço e a transformação acumulada (sem perder precisão)
 export function rollStart(p) { bake(p); return { base: p.o.map(dec), A: [1, 0, 0, 1], th0: p.th }; }
 export function rollSheet(p, st, dir, amt, { maxR = 1.55 } = {}) {
-  const S = spec(p.y), min = S.minTh * 0.8, b = box(dec(p.o[0])); let f = Math.exp(-amt * 0.62 * soft(p)); if (b.w > b.h * 1.5) dir = [0, 1]; else if (b.h > b.w * 1.5) dir = [1, 0]; /* a massa comprida abre para o lado, senão trava na borda da tábua */ if (p.th * f < min) f = Math.min(1, min / p.th); if (f > 0.9999) return false; if (Math.max(b.w, b.h) / 2 / Math.sqrt(f) > maxR) { p.th *= f; return true; } /* do tamanho da tábua: só afina, a sobra é aparada */
+  const S = spec(p.y), min = S.minTh * 0.8, b = box(dec(p.o[0])); let f = Math.exp(-amt * 0.62 * soft(p)); if (b.w > b.h * 1.18) dir = [0, 1]; else if (b.h > b.w * 1.18) dir = [1, 0]; /* a massa comprida abre para o lado: fica sempre perto do redondo, sem sair da tábua */ if (p.th * f < min) f = Math.min(1, min / p.th); if (f > 0.9999) return false; if (Math.max(b.w, b.h) / 2 / Math.sqrt(f) > maxR) { p.th *= f; return true; } /* do tamanho da tábua: só afina, a sobra é aparada */
   const a = f ** -0.78, c = f ** -0.22, [x, y] = dir, M = [a * x * x + c * y * y, (a - c) * x * y, (a - c) * x * y, a * y * y + c * x * x], A = st.A; st.A = [M[0] * A[0] + M[1] * A[2], M[0] * A[1] + M[1] * A[3], M[2] * A[0] + M[3] * A[2], M[2] * A[1] + M[3] * A[3]];
   p.th *= f; const T = st.A; p.o = st.base.map(l => enc(l.map(([u, v]) => [T[0] * u + T[1] * v, T[2] * u + T[3] * v]))); if (p.pt) delete p.pt; if (p.tx) delete p.tx; return true;
 }

@@ -33,7 +33,7 @@ export function bumpAtlas(X, size) {
 }
 export function pasteMaterial(ctx) {
   if (shared) return shared;
-  const low = ctx.settings.quality === 'low', m = ctx.mats.make({ color: '#ffffff', vertexColors: true, roughness: 0.55, metalness: 0, sheen: 0.35, sheenRoughness: 0.45, side: THREE.DoubleSide, bumpMap: bumpAtlas(ctx.mats.tex, low ? 512 : 1024), bumpScale: 1.5 }, { sss: 0.85, sssColor: '#ffb8a0' });
+  const low = ctx.settings.quality === 'low', m = ctx.mats.make({ color: '#ebe7e2', vertexColors: true, roughness: 0.55, metalness: 0, sheen: 0.35, sheenRoughness: 0.45, side: THREE.DoubleSide, bumpMap: bumpAtlas(ctx.mats.tex, low ? 512 : 1024), bumpScale: 1.5 }, { sss: 0.85, sssColor: '#ffb8a0' });
   const prev = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { prev.call(m, s, r);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aMat; varying vec3 vMat3;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMat3 = aMat;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMat3;').replace('#include <normal_fragment_maps>', 'vec3 nSafe = normal;\n#include <normal_fragment_maps>\nif (!(dot(normal, normal) > 0.25)) normal = nSafe;').replace('sssK = uSss', 'sssK = uSss * vMat3.z').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = vMat3.y;').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = vMat3.x;'); };

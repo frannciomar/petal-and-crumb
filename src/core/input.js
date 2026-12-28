@@ -25,6 +25,13 @@ export function createInput(ctx, canvas) {
   }
   const call = (s, fn) => { const f = s.it?.[fn]; if (!f) return; try { return f.call(s.it, s.e); } catch (err) { console.error('[entrada]', fn, err); } };
   const pt = ev => { const r = canvas.getBoundingClientRect(); W = r.width || 1; H = r.height || 1; return [ev.clientX - r.left, ev.clientY - r.top]; };
+  // toque em algo que só responde de outra vista ou de outra área: a câmera vai até lá
+  function visit(px, py) {
+    if (nav.locked || !nav.settled || !ctx.VIEWS[nav.station].column.includes(nav.view)) return false; aim(px, py); const objs = [...items].filter(i => i.on !== false && i.station && shown(i.object)).map(i => i.object); let to = null;
+    const h = ray.intersectObjects(objs, true)[0], it = h && ownerOf(h.object); if (it) { const col = ctx.VIEWS[it.station].column, v = [].concat(it.view || nav.view), w = it.view ? v.find(x => col.includes(x)) : it.station === nav.station ? null : 'bench'; if (w) to = [it.station, v.includes('bench') ? 'bench' : w]; }
+    if (!to && camera.aspect > 0.8) { focusAt(px, py); const id = foc.x < -ctx.SPAN / 2 - 0.2 ? -1 : foc.x > ctx.SPAN / 2 + 0.2 ? 1 : 0, l = Object.keys(ctx.STATIONS), n = l[l.indexOf(nav.station) + id]; if (id && n && ray.ray.direction.y < -0.05 && Math.abs(foc.z) < 3.6) to = [n, 'bench']; }
+    if (!to || (to[0] === nav.station && to[1] === nav.view)) return false; ctx.audio?.play('tap', { vol: 0.5 }); nav.go(...to); return true;
+  }
   function begin(s, it, h) {
     s.it = it; s.camPlane = null; s.start = h ? h.point.clone() : new THREE.Vector3(); s.e.hit = h; s.e.item = it; s.e.p.copy(s.start); project(s, s.e); s.e.dp.set(0, 0, 0); return call(s, 'onDown');
   }
@@ -52,10 +59,10 @@ export function createInput(ctx, canvas) {
   }
   function up(ev) {
     const s = ses.get(ev.pointerId); if (!s) return; ses.delete(ev.pointerId); if (s.mateOf) { s.mateOf.mate = null; return; } const e = s.e; if (s.last && performance.now() - s.last > 90) e.vx = e.vy = 0; e.cancel = ev.type === 'pointercancel';
-    if (s.free) { if (pinch) { pinch = null; for (const o of ses.values()) if (o.free) { o.x0 = o.px; o.y0 = o.py; o.axis = 'none'; } return; } if (e.dist < TAP_PX && e.t < 0.5) { ctx.events.emit('input:empty', { px: e.px, py: e.py }); if (nav.zoom > 0) nav.setZoom(0); nav.drag(0, 0); } else if (s.axis && s.axis !== 'none') nav.release(s.axis === 'x' ? e.vx / W : 0, s.axis === 'y' ? e.vy / H : 0); return; }
-    e.tap = !e.cancel && e.total < TAP_PX * 1.6 && e.t < 0.6 && !s.held; if (e.tap) call(s, 'onTap'); call(s, 'onUp');
+    if (s.free) { if (pinch) { pinch = null; for (const o of ses.values()) if (o.free) { o.x0 = o.px; o.y0 = o.py; o.axis = 'none'; } return; } if (e.dist < TAP_PX && e.t < 0.5) { nav.drag(0, 0); if (nav.zoom <= 0 && visit(e.px, e.py)) return; ctx.events.emit('input:empty', { px: e.px, py: e.py }); if (nav.zoom > 0) nav.setZoom(0); nav.drag(0, 0); } else if (s.axis && s.axis !== 'none') nav.release(s.axis === 'x' ? e.vx / W : 0, s.axis === 'y' ? e.vy / H : 0); return; }
+    ctx.events.emit('input:up', {}); e.tap = !e.cancel && e.total < TAP_PX * 1.6 && e.t < 0.6 && !s.held; if (e.tap) call(s, 'onTap'); call(s, 'onUp');
   }
-  function hov(px, py) { const c = candidates(px, py)[0]?.it || null; if (c !== hover) { hover = c; canvas.style.cursor = c ? c.cursor || 'grab' : 'default'; } }
+  function hov(px, py) { const c = candidates(px, py)[0]?.it || null; if (c !== hover) { hover = c; ctx.events.emit('input:hover', { item: c, px, py }); canvas.style.cursor = c ? c.cursor || 'grab' : 'default'; } }
   function wheel(ev) { ev.preventDefault(); const [px, py] = pt(ev), a = [...ses.values()].find(s => s.it?.onWheel); if (a) { a.e.wheel = Math.sign(ev.deltaY); call(a, 'onWheel'); return; }
     const c = candidates(px, py, true)[0]; if (c) { try { c.it.onWheel({ wheel: Math.sign(ev.deltaY), item: c.it, hit: c.h, px, py }); } catch (e) { console.error(e); } return; } if (!nav.zoom) focusAt(px, py); nav.setZoom(nav.zoom - ev.deltaY * 0.0012, foc.x, foc.z); }
   function key(ev) {
@@ -70,7 +77,8 @@ export function createInput(ctx, canvas) {
   addEventListener('blur', drop); document.addEventListener('visibilitychange', () => { if (document.hidden) drop(); });
   const api = {
     enabled: true,
-    // add(object3D, { station, view, priority, plane, cursor, two, onDown, onMove, onUp, onTap, onHold, onTick, onTwist, onWheel }) -> remove()
+    // name ('chave ou texto' | () => texto) aparece numa etiqueta ao segurar o dedo ou parar o mouse.
+    // add(object3D, { name, station, view, priority, plane, cursor, two, onDown, onMove, onUp, onTap, onHold, onTick, onTwist, onWheel }) -> remove()
     // onDown que devolve false recusa o toque e passa para o que está atrás (ou para a câmera).
     add(object, h) { const it = h; it.object = object; object.userData.__in = it; items.add(it); return () => { items.delete(it); if (object.userData.__in === it) delete object.userData.__in; }; },
     // malha invisível que facilita o toque em peças finas
@@ -84,7 +92,7 @@ export function createInput(ctx, canvas) {
     raycast(px, py, objs) { aim(px, py); return ray.intersectObjects([].concat(objs), true); },
     rayAt(px, py) { aim(px, py); return ray.ray; },          // THREE.Ray compartilhado: use na hora, não guarde
     screen(p) { tmp.copy(p).project(camera); return { x: (tmp.x + 1) / 2 * W, y: (1 - tmp.y) / 2 * H, w: W, h: H, behind: tmp.z > 1 }; },
-    update(dt) { for (const s of ses.values()) { s.e.t += dt; if (s.it) { if (!s.held && s.e.t > HOLD_S && s.e.dist < TAP_PX) { s.held = true; call(s, 'onHold'); } call(s, 'onTick'); } } }
+    update(dt) { for (const s of ses.values()) { s.e.t += dt; if (s.it) { if (!s.held && s.e.t > HOLD_S && s.e.dist < TAP_PX) { s.held = true; ctx.events.emit('input:hold', { item: s.it, px: s.px, py: s.py }); call(s, 'onHold'); } call(s, 'onTick'); } } }
   };
   return api;
 }

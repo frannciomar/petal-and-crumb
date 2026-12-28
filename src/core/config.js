@@ -1,6 +1,6 @@
 // Unidade do mundo: 1 = 10 cm. Tampo das bancadas em y = 0; chão em y = -9.
 // Cada estação tem um sistema LOCAL: +x direita do jogador, +y cima, +z em direção ao jogador, origem no centro do tampo.
-export const BUILD = 'BETA 1.0';
+export const BUILD = 'BETA 2.0';
 export const AUTHOR = 'Franciomar Silva';
 export const QUALITY = ['low', 'medium', 'high'];
 export const ORDER = ['left', 'center', 'right'];
@@ -12,29 +12,31 @@ export const STATIONS = {
   right:  { pos: [SPAN, 0, 0],  yaw: 0 }
 };
 // Vistas: c = ponto olhado (local); pitch em graus (para baixo); w,h = caixa que sempre cabe na tela.
+// `wide` (opcional) vale em telas largas, onde sobra lado e falta altura: a câmera chega mais perto e olha mais de cima. Entre as duas, mistura.
 // `column` é a ordem de cima para baixo do deslize vertical; as demais só abrem por código (nav.go).
 export const VIEWS = {
   left: {
     column: ['micro', 'bench', 'oven'],
     micro: { c: [0, 5.3, -2.2], pitch: 7, w: 6.6, h: 5.5 },
-    bench: { c: [0, 0.6, 0], pitch: 38, w: 6.8, h: 8 },
-    oven:  { c: [0, -3.3, 3.2], pitch: 14, w: 7.2, h: 6.6 },
+    bench: { c: [0.06, 0.6, 0], pitch: 43.5, w: 6.98, h: 8, wide: { c: [0, 0.75, -0.15], pitch: 43, w: 8.8, h: 6.8 } },
+    oven:  { c: [0, -3.3, 3.2], pitch: 14, w: 7.2, h: 6.6, wide: { c: [0, -3.15, 3.2], pitch: 12, w: 8.6, h: 5.9 } },
     close: { c: [0, 0.7, 0.4], pitch: 48, w: 3.8, h: 4.6 }
   },
   center: {
     column: ['shelf', 'bench', 'fridge'],
-    shelf:  { c: [0, 5.4, -2.6], pitch: 5, w: 6.8, h: 5.5 },
-    bench:  { c: [0, 1.0, 0], pitch: 34, w: 6.8, h: 8 },
-    fridge: { c: [0, -3.3, 3.2], pitch: 14, w: 7.2, h: 6.6 },
+    shelf:  { c: [0, 5.4, -2.6], pitch: 5, w: 6.8, h: 5.5, wide: { c: [0, 6.2, -2.6], pitch: 3, w: 8.8, h: 7.6 } },
+    bench:  { c: [0, 1.0, 0], pitch: 34, w: 6.8, h: 8, wide: { c: [0, 1.05, 0], pitch: 37, w: 8.8, h: 6.8 } },
+    fridge: { c: [0, -3.3, 3.2], pitch: 14, w: 7.2, h: 6.6, wide: { c: [0, -3.15, 3.2], pitch: 12, w: 8.6, h: 5.9 } },
     close:  { c: [0, 1.2, 0], pitch: 30, w: 4.0, h: 4.6 },
     top:    { c: [0, 1.0, 0], pitch: 72, w: 4.6, h: 5 },
     show:   { c: [0, 1.5, 0], pitch: 13, w: 5.4, h: 5.2 },
-    book:   { c: [0, 2.4, 2.6], pitch: 56, w: 5.0, h: 7.2 }
+    book:   { c: [0, 2.4, 2.6], pitch: 56, w: 5.0, h: 7.2 },
+    decor:  { c: [0, 3.29, 1.27], pitch: 56, w: 5.0, h: 7.2, wide: { c: [0, 2.4, 2.6], pitch: 56, w: 5.0, h: 7.2 } }   // livro mais embaixo, para ver a cozinha mudar de cor
   },
   right: {
     column: ['rack', 'bench', 'drawer'],
     rack:   { c: [0, 5.3, -2.2], pitch: 7, w: 6.6, h: 5.5 },
-    bench:  { c: [0, 0.4, 0], pitch: 46, w: 6.8, h: 8 },
+    bench:  { c: [0, 0.4, 0], pitch: 46, w: 6.8, h: 8, wide: { c: [0, 0.45, 0], pitch: 50, w: 8.8, h: 6.2 } },
     drawer: { c: [0, -2.4, 3.4], pitch: 40, w: 7.0, h: 5.5 },
     close:  { c: [0, 0.3, 0.5], pitch: 55, w: 3.4, h: 4.2 }
   }
@@ -52,7 +54,7 @@ export const ANCHORS = {
   },
   center: {
     turntable: [0, 0, 0.2], tools: [2.5, 0, -1.4], creams: [-2.4, 0, -1.6], nozzles: [2.5, 0, 1.4], incoming: [-2.4, 0, 1.6],
-    adorns: [0, 0, 2.6], book: [-2.35, 0, -0.1], bookOpen: [0, 2.4, 2.6], hourglass: [2.4, 4.7, -3.0], shelfY: 4.7, plaque: [0, 7.9, -3.45],
+    adorns: [0, 0, 2.6], book: [-2.45, 0, -3.1], swatches: [2.55, 2.2, -3.5], bookOpen: [0, 2.4, 2.6], hourglass: [3.25, 2.88, -3.1], sill: [0, 2.88, -3.08], shelfY: 4.7, plaque: [0, 9.3, -3.45],
     fridge: { c: [0, -3.4, 0], w: 6.8, h: 5.4, d: 6.0 }
   },
   right: {

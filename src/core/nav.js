@@ -6,8 +6,10 @@ const mk = () => ({ p: new THREE.Vector3(), yaw: 0, pitch: 0, d: 10 });
 export function createNav(ctx) {
   const { camera, stations, events } = ctx, cur = mk(), goal = mk(), nb = mk(), vel = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, d: 0 };
   let st = 'center', view = 'bench', zoom = 0, time = 0, dragX = 0, dragY = 0, lock = 0, moved = false; const pan = new THREE.Vector2(), v = new THREE.Vector3();
+  // telas largas: mistura a vista comum com a `wide`, conforme a proporção
+  const mixed = { c: [0, 0, 0], pitch: 0, w: 0, h: 0 }, fit = V => { const k = V.wide ? clamp((camera.aspect - 0.95) / 0.35, 0, 1) : 0; if (!k) return V; const f = (a, b) => a + (b - a) * k; for (let i = 0; i < 3; i++) mixed.c[i] = f(V.c[i], V.wide.c[i]); for (const q of ['pitch', 'w', 'h']) mixed[q] = f(V[q], V.wide[q]); return mixed; };
   function solve(o, s, name, z = 0) {
-    const V = VIEWS[s][name], S = STATIONS[s], tv = Math.tan(R(camera.fov / 2)), pitch = R(V.pitch);
+    const V = fit(VIEWS[s][name]), S = STATIONS[s], tv = Math.tan(R(camera.fov / 2)), pitch = R(V.pitch);
     const d = Math.max(V.w / 2 / (tv * camera.aspect), V.h / 2 / tv) * (1 - 0.5 * z);
     v.set(V.c[0] + pan.x * z, V.c[1], V.c[2] + pan.y * z); v.y += Math.sin(pitch) * d; v.z += Math.cos(pitch) * d;
     o.p.copy(v).applyAxisAngle(THREE.Object3D.DEFAULT_UP, S.yaw).add(v.set(...S.pos)); o.yaw = S.yaw; o.pitch = pitch; o.d = d; return o;
